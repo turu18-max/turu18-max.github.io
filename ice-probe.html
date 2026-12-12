@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ICE probe (public origin)</title>
+<style>body{background:#111;color:#eee;font:20px monospace;padding:16px}
+button{font-size:28px;padding:12px 32px}pre{white-space:pre-wrap}</style>
+</head><body>
+<h2>ICE候補プローブ（公開HTTPS）</h2>
+<button id="go">開始</button>
+<pre id="out"></pre>
+<script>
+const out=document.getElementById('out');
+function log(s){out.textContent+=s+"\n";}
+const TESTS=[
+ ['none',{}],
+ ['stun-google',{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}],
+ ['stun-alias',{iceServers:[{urls:'stun:198.51.100.1:3479'}]}],
+ ['stun-gateway',{iceServers:[{urls:'stun:192.168.137.1:3479'}]}],
+];
+async function run(name,cfg){
+  log('=== '+name+' start');
+  const pc=new RTCPeerConnection(cfg);
+  let n=0;
+  pc.onicecandidate=e=>{if(e.candidate){n++;log(name+' cand: '+e.candidate.candidate);}};
+  pc.onicecandidateerror=e=>log(name+' candERR url='+(e.url||'')+' code='+e.errorCode+' '+(e.errorText||''));
+  pc.createDataChannel('probe');
+  try{
+    const offer=await pc.createOffer();
+    await pc.setLocalDescription(offer);
+  }catch(err){log(name+' offerERR '+err);pc.close();return;}
+  await new Promise(r=>{
+    const t=setTimeout(r,8000);
+    const iv=setInterval(()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);clearInterval(iv);r();}},200);
+  });
+  log('=== '+name+' done candidates='+n+' gathering='+pc.iceGatheringState);
+  pc.close();
+}
+document.getElementById('go').onclick=async()=>{
+  document.getElementById('go').disabled=true;
+  log('UA '+navigator.userAgent);
+  log('secureContext='+window.isSecureContext+' origin='+location.origin);
+  for(const [name,cfg] of TESTS) await run(name,cfg);
+  log('ALL DONE');
+};
+</script></body></html>
